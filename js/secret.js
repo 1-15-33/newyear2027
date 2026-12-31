@@ -20,6 +20,8 @@ const greetingLines = [
   "12 19 10 5"
 ];
 
+let isOpened = false;
+let lockTimer = null;
 
 function isTimeToOpen() {
   const now = new Date();
@@ -29,15 +31,15 @@ function isTimeToOpen() {
 
   // Декабрь 31, после 12:00
   if (month === 11 && day === 31 && hour >= OPEN_HOUR) return true;
-  // Январь и позже — открыто
+  // Январь — открыто (исправлено, чтобы не открывалось в остальные месяцы)
   if (month === 0) return true;
-  // Февраль и позже — открыто
-  if (month > 0) return true;
 
   return false;
 }
 
 function timeUntilOpen() {
+  if (isTimeToOpen()) return null;
+
   const now = new Date();
   const target = new Date(now.getFullYear(), OPEN_MONTH, OPEN_DAY, OPEN_HOUR, 0, 0);
   const diff = target - now;
@@ -56,23 +58,31 @@ function updateLockScreen() {
   const time = timeUntilOpen();
 
   if (!time) {
+    if (lockTimer) clearInterval(lockTimer); // Останавливаем таймер, чтобы не было спама
     openSecret();
     return;
   }
 
-  lockSub.textContent = `Откроется через ${time.days} д. ${time.hours} ч. ${time.minutes} мин. ${time.seconds} сек.`;
+  if (lockSub) {
+    lockSub.textContent = `Откроется через ${time.days} д. ${time.hours} ч. ${time.minutes} мин. ${time.seconds} сек.`;
+  }
 }
 
 function openSecret() {
-  secretLocked.style.display = 'none';
-  secretContent.style.display = 'block';
+  if (isOpened) return; // Защита от повторного срабатывания
+  isOpened = true;
 
-  // Конфетти
-  const confetti = new JSConfetti();
-  confetti.addConfetti({
-    emojis: ['🎉', '🎄', '⭐', '🎁', '❄️'],
-    confettiNumber: 200
-  });
+  if (secretLocked) secretLocked.style.display = 'none';
+  if (secretContent) secretContent.style.display = 'block';
+
+  // Конфетти (с проверкой, что библиотека загружена)
+  if (typeof JSConfetti !== 'undefined') {
+    const confetti = new JSConfetti();
+    confetti.addConfetti({
+      emojis: ['🎉', '🎄', '⭐', '🎁', '❄️'],
+      confettiNumber: 200
+    });
+  }
 
   // Запускаем анимации
   setTimeout(() => {
@@ -84,6 +94,7 @@ function openSecret() {
 
 function typeText() {
   const container = document.getElementById('secretText');
+  if (!container) return;
   container.innerHTML = '';
 
   let lineIndex = 0;
@@ -117,6 +128,8 @@ function typeText() {
 
 function animatePhoto() {
   const photo = document.getElementById('secretPhoto');
+  if (!photo) return;
+
   photo.style.opacity = '0';
   photo.style.transform = 'scale(0.8)';
   setTimeout(() => {
@@ -135,9 +148,14 @@ function flySanta() {
   }
 }
 
-// Подставляем RSA-подпись
-document.getElementById('rsaSignature').textContent = RSA_SIGNATURE;
+// Подставляем RSA-подпись безопасно (не упадёт, если переменной или блока нет)
+const rsaEl = document.getElementById('rsaSignature');
+if (rsaEl && typeof RSA_SIGNATURE !== 'undefined') {
+  rsaEl.textContent = RSA_SIGNATURE;
+}
 
 // Запуск
 updateLockScreen();
-setInterval(updateLockScreen, 1000);
+if (!isOpened) {
+  lockTimer = setInterval(updateLockScreen, 1000);
+}
